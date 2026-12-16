@@ -23,14 +23,48 @@ namespace TodangMotor.WPF.ViewModels
         public string StatusColor => OnHand == 0 ? "#EF4444" : (OnHand <= ReorderLevel ? "#F59E0B" : "#22C55E");
     }
 
+    public class MovementDisplayItem
+    {
+        public int MovementId { get; set; }
+        public DateTime MovementDate { get; set; }
+        public string DateDisplay => MovementDate.ToString("MMM d, yyyy · h:mm tt");
+        public string ProductName { get; set; } = string.Empty;
+        public string ProductBrand { get; set; } = string.Empty;
+        public string MovementType { get; set; } = string.Empty;
+        public int QuantityBefore { get; set; }
+        public int QuantityChange { get; set; }
+        public int QuantityAfter { get; set; }
+        public string Notes { get; set; } = string.Empty;
+
+        public string ChangeDisplay => QuantityChange > 0 ? $"+{QuantityChange}" : QuantityChange.ToString();
+        public string ChangeColor => QuantityChange > 0 ? "#16A34A" : "#DC2626";
+    }
+
     public partial class InventoryViewModel : ObservableObject
     {
         private readonly ProductService _productService;
         private readonly CategoryService _categoryService;
+        private readonly StockMovementService _stockMovementService;
 
         private List<Product> _allProducts = new();
         private List<Category> _allCategories = new();
 
+        // --- Explicit Tab Control property (avoids generator/hot-reload issues) ---
+        private int _selectedTabIndex = 0;
+        public int SelectedTabIndex
+        {
+            get => _selectedTabIndex;
+            set
+            {
+                if (SetProperty(ref _selectedTabIndex, value))
+                {
+                    if (value == 1)
+                        _ = LoadMovementsAsync();
+                }
+            }
+        }
+
+        // --- Tab 1: Stock Levels ---
         public ObservableCollection<StockLevelItem> FilteredStock { get; } = new();
         public ObservableCollection<Category> Categories { get; } = new();
         public ObservableCollection<string> StockStatusFilters { get; } = new() { "All", "OK", "Low", "Out of Stock" };
@@ -40,19 +74,72 @@ namespace TodangMotor.WPF.ViewModels
         [ObservableProperty] private string _selectedStockStatus = "All";
         [ObservableProperty] private bool _isLoading;
 
+        // --- Tab 2: Movement History ---
+        public ObservableCollection<MovementDisplayItem> FilteredMovements { get; } = new();
+        public ObservableCollection<string> MovementTypeFilters { get; } = new() { "All", "Adjustment", "StockIn", "Sale", "Initial", "Void" };
+        public ObservableCollection<string> MovementDateFilters { get; } = new() { "Today", "Last 7 Days", "Last 30 Days", "This Month", "All Time" };
+
+        // Explicit properties for Movement History (no On...Changed partial methods needed)
+        private string _movementSearchText = string.Empty;
+        public string MovementSearchText
+        {
+            get => _movementSearchText;
+            set
+            {
+                if (SetProperty(ref _movementSearchText, value))
+                    _ = LoadMovementsAsync();
+            }
+        }
+
+        private string _selectedMovementType = "All";
+        public string SelectedMovementType
+        {
+            get => _selectedMovementType;
+            set
+            {
+                if (SetProperty(ref _selectedMovementType, value))
+                    _ = LoadMovementsAsync();
+            }
+        }
+
+        private string _selectedMovementDateFilter = "Last 30 Days";
+        public string SelectedMovementDateFilter
+        {
+            get => _selectedMovementDateFilter;
+            set
+            {
+                if (SetProperty(ref _selectedMovementDateFilter, value))
+                    _ = LoadMovementsAsync();
+            }
+        }
+
         public bool IsOwner => TodangMotor.Common.SessionManager.IsOwner;
+
+        // Explicit command so it always exists regardless of generator state
+        public IAsyncRelayCommand LoadMovementsCommand { get; }
 
         public event Action<Product>? RequestOpenAdjustStockDialog;
 
-        public InventoryViewModel(ProductService productService, CategoryService categoryService)
+        // Optional 3rd parameter so old 2-arg calls still compile
+        public InventoryViewModel(
+            ProductService productService,
+            CategoryService categoryService,
+            StockMovementService? stockMovementService = null)
         {
             _productService = productService;
             _categoryService = categoryService;
+            _stockMovementService = stockMovementService ?? new StockMovementService();
+
+            LoadMovementsCommand = new AsyncRelayCommand(LoadMovementsAsync);
 
             SelectedStockStatus = "All";
 
             _ = LoadDataAsync();
         }
+
+        // ============================================================
+        // TAB 1: STOCK LEVELS
+        // ============================================================
 
         [RelayCommand]
         private async Task LoadDataAsync()
@@ -126,6 +213,68 @@ namespace TodangMotor.WPF.ViewModels
             if (item == null) return;
             var rawProduct = _allProducts.FirstOrDefault(p => p.ProductId == item.ProductId);
             if (rawProduct != null) RequestOpenAdjustStockDialog?.Invoke(rawProduct);
+        }
+
+        // ============================================================
+        // TAB 2: MOVEMENT HISTORY
+        // ============================================================
+
+        private async Task LoadMovementsAsync()
+        {
+            if (!IsOwner) return;
+
+            DateTime today = DateTime.Today;
+            DateTime from;
+            DateTime to = today.AddDays(1);
+
+            switch (SelectedMovementDateFilter)
+            {
+                case "Today":
+                    from = today;
+                    break;
+                case "Last 7 Days":
+                    from = today.AddDays(-6);
+                    break;
+                case "This Month":
+                    from = new DateTime(today.Year, today.Month, 1);
+                    break;
+                case "All Time":
+                    from = new DateTime(2000, 1, 1);
+                    break;
+                case "Last 30 Days":
+                default:
+                    from = today.AddDays(-29);
+                    break;
+            }
+
+            try
+            {
+                // Use explicit result variable to avoid tuple deconstruction inference issues
+                var result = await _stockMovementService.GetFilteredAsync(
+                    from, to, MovementSearchText, SelectedMovementType);
+
+                if (!result.Success) return;
+
+                var movements = result.Movements ?? new List<StockMovement>();
+
+                FilteredMovements.Clear();
+                foreach (var m in movements)
+                {
+                    FilteredMovements.Add(new MovementDisplayItem
+                    {
+                        MovementId = m.MovementId,
+                        MovementDate = m.MovementDate,
+                        ProductName = m.ProductName ?? "Unknown Product",
+                        ProductBrand = m.ProductBrand ?? string.Empty,
+                        MovementType = m.MovementType ?? string.Empty,
+                        QuantityBefore = m.QuantityBefore,
+                        QuantityChange = m.QuantityChange,
+                        QuantityAfter = m.QuantityAfter,
+                        Notes = m.Notes ?? string.Empty
+                    });
+                }
+            }
+            catch (Exception) { }
         }
     }
 }

@@ -7,7 +7,6 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
 
-        <!-- ===== Palette ===== -->
         <SolidColorBrush x:Key="Brand" Color="#4D6BFE"/>
         <SolidColorBrush x:Key="BrandTint" Color="#EEF1FF"/>
         <SolidColorBrush x:Key="Ink" Color="#0F172A"/>
@@ -21,7 +20,6 @@
             <GradientStop Color="#3347C9" Offset="1"/>
         </LinearGradientBrush>
 
-        <!-- ===== Cards ===== -->
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
@@ -72,7 +70,6 @@
             <Setter Property="Margin" Value="0,2,0,16"/>
         </Style>
 
-        <!-- ===== Segmented filter ===== -->
         <Style x:Key="FilterChip" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="FontSize" Value="13"/>
@@ -109,7 +106,6 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- ROW 0: Header + filters -->
             <Grid Grid.Row="0" Margin="0,0,0,24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -122,7 +118,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <Border Background="#E9ECF5" CornerRadius="11" Padding="4" HorizontalAlignment="Right">
+                    <Border Background="#F1F5F9" CornerRadius="11" Padding="4" HorizontalAlignment="Right">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton Content="Today" GroupName="Filters" Style="{StaticResource FilterChip}" Command="{Binding SetFilterCommand}" CommandParameter="Today" IsChecked="True"/>
                             <RadioButton Content="Last 7 Days" GroupName="Filters" Style="{StaticResource FilterChip}" Command="{Binding SetFilterCommand}" CommandParameter="7d"/>
@@ -143,8 +139,6 @@
                 </StackPanel>
             </Grid>
 
-            <!-- ROW 1: KPIs. Hero (Sales) on the left, supporting metrics in a 2-column grid on the right.
-                 Every card has Margin=8; the negative margin on the grid cancels it at the edges. -->
             <Grid Grid.Row="1" Margin="-8,-8,-8,16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*"/>
@@ -163,6 +157,10 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
+                        <ui:SymbolIcon Symbol="Money24" FontSize="220" Foreground="White" Opacity="0.04"
+                                       HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                       Margin="0,0,-30,-40" Grid.RowSpan="3" IsHitTestVisible="False"/>
+
                         <StackPanel Grid.Row="0" Orientation="Horizontal">
                             <Border Width="40" Height="40" CornerRadius="12" Background="#33FFFFFF">
                                 <ui:SymbolIcon Symbol="Money24" Foreground="White" FontSize="22"/>
@@ -175,16 +173,30 @@
 
                         <StackPanel Grid.Row="2" VerticalAlignment="Bottom">
                             <TextBlock Text="{Binding SalesValue}" FontSize="46" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+
+                            <!-- FIXED: The White Pill now hides itself when there is no trend data -->
                             <Border Background="White" CornerRadius="12" Padding="10,4" Margin="0,10,0,0" HorizontalAlignment="Left">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SalesTrend}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding SalesTrend}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+
                                 <TextBlock Text="{Binding SalesTrend}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding SalesTrendColor}"/>
                             </Border>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- Supporting KPIs -->
                 <UniformGrid Grid.Column="1" Columns="2">
-                    <!-- Net Profit (owner only) -->
                     <Border Style="{StaticResource KpiCard}" Visibility="{Binding IsOwner, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
@@ -198,7 +210,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Transactions -->
                     <Border Style="{StaticResource KpiCard}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
@@ -212,7 +223,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Items Sold -->
                     <Border Style="{StaticResource KpiCard}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
@@ -226,7 +236,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Stock Alerts -->
                     <Border Style="{StaticResource KpiCard}">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
@@ -242,7 +251,6 @@
                 </UniformGrid>
             </Grid>
 
-            <!-- ROW 2: Charts -->
             <Grid Grid.Row="2" Margin="0,0,0,24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="3*"/>
@@ -250,7 +258,6 @@
                     <ColumnDefinition Width="2*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Sales trend: smooth area/line chart -->
                 <Border Grid.Column="0" Style="{StaticResource Card}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -265,11 +272,14 @@
                                             Series="{Binding SalesTrendSeries}"
                                             XAxes="{Binding SalesTrendXAxes}"
                                             YAxes="{Binding SalesTrendYAxes}"
-                                            TooltipPosition="Top" ZoomMode="None" DrawMargin="60,10,20,40"/>
+                                            TooltipPosition="Top" ZoomMode="None" DrawMargin="60,10,20,70"
+                                            TooltipBackgroundPaint="#FFFFFF"
+                                            TooltipTextPaint="#0F172A"
+                                            TooltipTextSize="14">
+                        </lvc:CartesianChart>
                     </Grid>
                 </Border>
 
-                <!-- Top products: ranked horizontal bars -->
                 <Border Grid.Column="2" Style="{StaticResource Card}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -280,16 +290,42 @@
                             <TextBlock Text="Top Products" Style="{StaticResource SectionTitle}"/>
                             <TextBlock Text="Best sellers by revenue" Style="{StaticResource SectionSub}"/>
                         </StackPanel>
-                        <lvc:CartesianChart Grid.Row="1"
-                                            Series="{Binding TopProductsSeries}"
-                                            YAxes="{Binding TopProductsYAxes}"
-                                            XAxes="{Binding TopProductsXAxes}"
-                                            TooltipPosition="Top" ZoomMode="None" DrawMargin="120,10,20,30"/>
+
+                        <Grid Grid.Row="1">
+                            <lvc:CartesianChart
+                                                Series="{Binding TopProductsSeries}"
+                                                YAxes="{Binding TopProductsYAxes}"
+                                                XAxes="{Binding TopProductsXAxes}"
+                                                TooltipPosition="Top" ZoomMode="None" DrawMargin="120,10,20,30"
+                                                TooltipBackgroundPaint="#FFFFFF"
+                                                TooltipTextPaint="#0F172A"
+                                                TooltipTextSize="14">
+                            </lvc:CartesianChart>
+
+                            <Border Background="#FFFFFF">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasTopProducts}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,24">
+                                    <Border Width="64" Height="64" CornerRadius="32" Background="#F1F5F9" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                        <ui:SymbolIcon Symbol="BoxMultiple24" Foreground="#94A3B8" FontSize="32"/>
+                                    </Border>
+                                    <TextBlock Text="No sales data yet" FontWeight="SemiBold" Foreground="{StaticResource Ink}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Top products will appear here." FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- ROW 3: Lists -->
             <Grid Grid.Row="3">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -297,7 +333,6 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Recent Sales -->
                 <Border Grid.Column="0" Style="{StaticResource Card}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -306,7 +341,7 @@
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="Recent Sales" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
 
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="340">
+                        <Grid Grid.Row="1">
                             <ItemsControl ItemsSource="{Binding RecentSales}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -330,11 +365,28 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
+
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,24">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding RecentSales.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Border Width="64" Height="64" CornerRadius="32" Background="{StaticResource BrandTint}" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                    <ui:SymbolIcon Symbol="Receipt24" Foreground="{StaticResource Brand}" FontSize="32"/>
+                                </Border>
+                                <TextBlock Text="No sales yet" FontWeight="SemiBold" Foreground="{StaticResource Ink}" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Sales will appear here." FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
                     </Grid>
                 </Border>
 
-                <!-- Stock Alerts -->
                 <Border Grid.Column="2" Style="{StaticResource Card}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -353,27 +405,24 @@
                                 <TextBlock Text="No items are below reorder levels." FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                             </StackPanel>
 
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="340"
-                                          Visibility="{Binding HasStockAlerts, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <ItemsControl ItemsSource="{Binding StockAlerts}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding ColorHex}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{StaticResource Ink}" TextWrapping="Wrap" Margin="0,0,10,0" ToolTip="{Binding Name}"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding QuantityText}" FontWeight="Bold" Foreground="{Binding ColorHex}" VerticalAlignment="Center"/>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                            <ItemsControl ItemsSource="{Binding StockAlerts}" Visibility="{Binding HasStockAlerts, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding ColorHex}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{StaticResource Ink}" TextWrapping="Wrap" Margin="0,0,10,0" ToolTip="{Binding Name}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding QuantityText}" FontWeight="Bold" Foreground="{Binding ColorHex}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
                     </Grid>
                 </Border>

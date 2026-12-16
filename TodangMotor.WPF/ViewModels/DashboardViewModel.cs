@@ -15,7 +15,6 @@ using TodangMotor.Services;
 
 namespace TodangMotor.WPF.ViewModels
 {
-    // Wrapper for Recent Sales to make XAML binding easy
     public class RecentSaleItem
     {
         public string ItemsSummary { get; set; } = string.Empty;
@@ -23,36 +22,32 @@ namespace TodangMotor.WPF.ViewModels
         public string MetaData { get; set; } = string.Empty;
     }
 
-    // Wrapper for Stock Alerts
     public class StockAlertItem
     {
         public string Name { get; set; } = string.Empty;
         public string QuantityText { get; set; } = string.Empty;
         public bool IsOutOfStock { get; set; }
-        public string ColorHex => IsOutOfStock ? "#EF4444" : "#F59E0B"; // Red or Orange
+        public string ColorHex => IsOutOfStock ? "#EF4444" : "#F59E0B";
     }
 
     public partial class DashboardViewModel : ObservableObject
     {
         private readonly DashboardService _dashboardService;
 
-        // Navigation Event to tell MainWindowViewModel to switch screens
         public event Action<string>? NavigateRequested;
 
         public bool IsOwner => SessionManager.IsOwner;
 
         [ObservableProperty] private bool _isLoading;
 
-        // ---- Filters ----
-        [ObservableProperty] private string _activeFilter = "Today"; // Today, 7d, 30d, Month, Custom
+        [ObservableProperty] private string _activeFilter = "Today";
         [ObservableProperty] private bool _isCustomDateVisible;
         [ObservableProperty] private DateTime _fromDate = DateTime.Today;
         [ObservableProperty] private DateTime _toDate = DateTime.Today;
 
-        // ---- Stat Cards ----
         [ObservableProperty] private string _salesValue = "₱0.00";
         [ObservableProperty] private string _salesTrend = "";
-        [ObservableProperty] private string _salesTrendColor = "#64748B"; // Default muted
+        [ObservableProperty] private string _salesTrendColor = "#64748B";
 
         [ObservableProperty] private string _netProfitValue = "₱0.00";
         [ObservableProperty] private string _netProfitSub = "";
@@ -66,14 +61,18 @@ namespace TodangMotor.WPF.ViewModels
 
         [ObservableProperty] private string _stockAlertsValue = "0";
         [ObservableProperty] private string _stockAlertsSub = "";
-        [ObservableProperty] private string _stockAlertsColor = "#22C55E"; // Default Green
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(HasNoStockAlerts))]
-        private bool _hasStockAlerts;
+        [ObservableProperty] private string _stockAlertsColor = "#22C55E";
 
+        [ObservableProperty] private bool _hasStockAlerts;
         public bool HasNoStockAlerts => !HasStockAlerts;
 
-        // ---- Charts (LiveCharts2) ----
+        private bool _hasTopProducts;
+        public bool HasTopProducts
+        {
+            get => _hasTopProducts;
+            set => SetProperty(ref _hasTopProducts, value);
+        }
+
         [ObservableProperty] private string _salesChartTitle = "Sales Trend";
         [ObservableProperty] private ISeries[] _salesTrendSeries = Array.Empty<ISeries>();
         [ObservableProperty] private Axis[] _salesTrendXAxes = Array.Empty<Axis>();
@@ -83,15 +82,12 @@ namespace TodangMotor.WPF.ViewModels
         [ObservableProperty] private Axis[] _topProductsYAxes = Array.Empty<Axis>();
         [ObservableProperty] private Axis[] _topProductsXAxes = Array.Empty<Axis>();
 
-        // ---- Lists ----
         public ObservableCollection<RecentSaleItem> RecentSales { get; } = new();
         public ObservableCollection<StockAlertItem> StockAlerts { get; } = new();
 
         public DashboardViewModel(DashboardService dashboardService)
         {
             _dashboardService = dashboardService;
-
-            // Load initial data on startup
             LoadDataCommand.Execute(null);
         }
 
@@ -110,13 +106,11 @@ namespace TodangMotor.WPF.ViewModels
                 RenderCharts(snap);
                 RenderLists(snap);
 
-                // Default Stock Alert Card Color
                 int totalAlerts = snap.LowStockCount + snap.OutOfStockCount;
                 StockAlertsColor = totalAlerts == 0 ? "#22C55E" : (snap.OutOfStockCount > 0 ? "#EF4444" : "#F59E0B");
             }
             catch (Exception ex)
             {
-                // In a real app, log this error
                 System.Diagnostics.Debug.WriteLine($"Dashboard Error: {ex.Message}");
             }
             finally
@@ -125,48 +119,29 @@ namespace TodangMotor.WPF.ViewModels
             }
         }
 
-        // ============================================================
-        // FILTER COMMANDS
-        // ============================================================
-
         [RelayCommand]
         private async Task SetFilterAsync(string filter)
         {
             ActiveFilter = filter;
             DateTime today = DateTime.Today;
-
             IsCustomDateVisible = filter == "Custom";
 
             switch (filter)
             {
-                case "Today":
-                    FromDate = today; ToDate = today; break;
-                case "7d":
-                    FromDate = today.AddDays(-6); ToDate = today; break;
-                case "30d":
-                    FromDate = today.AddDays(-29); ToDate = today; break;
-                case "Month":
-                    FromDate = new DateTime(today.Year, today.Month, 1); ToDate = today; break;
-                case "Custom":
-                    return; // Wait for user to pick dates
+                case "Today": FromDate = today; ToDate = today; break;
+                case "7d": FromDate = today.AddDays(-6); ToDate = today; break;
+                case "30d": FromDate = today.AddDays(-29); ToDate = today; break;
+                case "Month": FromDate = new DateTime(today.Year, today.Month, 1); ToDate = today; break;
+                case "Custom": return;
             }
 
             await LoadDataAsync();
         }
 
-        // ============================================================
-        // NAVIGATION COMMANDS
-        // ============================================================
-
         [RelayCommand]
         private void NavigateToInventory() => NavigateRequested?.Invoke("inventory");
-
         [RelayCommand]
         private void NavigateToSales() => NavigateRequested?.Invoke("sales");
-
-        // ============================================================
-        // PRIVATE HELPERS (The "Brain" logic)
-        // ============================================================
 
         private (DateTime From, DateTime ToExclusive) GetSelectedRange()
         {
@@ -176,59 +151,50 @@ namespace TodangMotor.WPF.ViewModels
 
         private void RenderStats(DashboardSnapshot snap, DateTime from, DateTime toExclusive)
         {
-            string vsLabel = from == toExclusive.AddDays(-1)
-                ? "vs prior day"
-                : $"vs prior {(int)(toExclusive - from).TotalDays}d";
-
             // Sales Card
             SalesValue = "₱" + snap.SalesTotal.ToString("N2");
-            ApplyTrend(snap.SalesTrendPct, vsLabel, out string sText, out string sColor);
+            ApplyTrend(snap.SalesTrendPct, out string sText, out string sColor);
             SalesTrend = sText; SalesTrendColor = sColor;
 
-            // Net Profit Card
+            // Net Profit Card (Margin removed to keep it client-friendly)
             if (IsOwner)
             {
                 NetProfitValue = "₱" + snap.NetProfit.ToString("N2");
-                decimal margin = snap.SalesTotal > 0 ? Math.Round(snap.NetProfit / snap.SalesTotal * 100m, 1) : 0m;
-                NetProfitSub = $"{margin:0.#}% margin";
+                NetProfitSub = string.Empty;
             }
 
             // Transactions Card
             TransactionsValue = snap.TransactionCount.ToString("N0");
-            ApplyTrend(snap.TransactionsTrendPct, vsLabel, out string tText, out string tColor);
+            ApplyTrend(snap.TransactionsTrendPct, out string tText, out string tColor);
             TransactionsTrend = tText; TransactionsTrendColor = tColor;
 
             // Items Sold Card
             ItemsSoldValue = snap.ItemsSold.ToString("N0") + " units";
-            ItemsSoldSub = snap.TransactionCount > 0
-                ? $"avg {snap.ItemsSold / Math.Max(1, snap.TransactionCount):0.#} per sale"
-                : "no items sold";
+            ItemsSoldSub = snap.TransactionCount > 0 ? $"avg {snap.ItemsSold / Math.Max(1, snap.TransactionCount):0.#} per sale" : "no items sold";
 
             // Stock Alerts Card
             int totalAlerts = snap.LowStockCount + snap.OutOfStockCount;
             StockAlertsValue = totalAlerts.ToString("N0");
-            StockAlertsSub = totalAlerts == 0
-                ? "All products healthy"
-                : $"{snap.LowStockCount} low  ·  {snap.OutOfStockCount} out";
+            StockAlertsSub = totalAlerts == 0 ? "All products healthy" : $"{snap.LowStockCount} low · {snap.OutOfStockCount} out";
         }
 
-        private void ApplyTrend(decimal? pct, string vsLabel, out string text, out string color)
+        private void ApplyTrend(decimal? pct, out string text, out string color)
         {
             color = "#64748B"; // Muted Gray
-            if (pct == null) { text = vsLabel; return; }
+            if (pct == null) { text = ""; return; }
 
             decimal value = pct.Value;
-            if (value == 0) { text = $"— no change {vsLabel}"; return; }
+            if (value == 0) { text = ""; return; }
 
             if (value > 0)
             {
                 color = "#22C55E"; // Green
-                text = $"▲ {value:0.#}% {vsLabel}";
+                text = $"▲ {value:0.#}%";
             }
             else
             {
                 color = "#EF4444"; // Red
-                text = $"▼ {Math.Abs(value):0.#}% {vsLabel}";
+                text = $"▼ {Math.Abs(value):0.#}%";
             }
         }
 
@@ -241,8 +207,15 @@ namespace TodangMotor.WPF.ViewModels
             var ink = SKColor.Parse("#0F172A");
             var gridLine = SKColor.Parse("#EEF1F6");
 
-            // 1. Sales Trend: smooth area chart
             var buckets = snap.ChartBuckets.ToList();
+            int totalBuckets = buckets.Count;
+
+            var xLabels = buckets.Select((b, i) =>
+            {
+                int step = totalBuckets > 25 ? 5 : (totalBuckets > 15 ? 3 : 1);
+                if (i % step == 0 || i == totalBuckets - 1) return b.Label;
+                return "";
+            }).ToArray();
 
             SalesTrendSeries = new ISeries[]
             {
@@ -254,11 +227,14 @@ namespace TodangMotor.WPF.ViewModels
                     Fill = new LinearGradientPaint(
                         brand.WithAlpha(90), brand.WithAlpha(0),
                         new SKPoint(0.5f, 0), new SKPoint(0.5f, 1)),
-                    // Show dots only when there are few points (e.g. "Today"); hide them on long ranges
-                    GeometrySize = buckets.Count <= 12 ? 8 : 0,
+                    GeometrySize = totalBuckets <= 12 ? 8 : 0,
                     GeometryFill = new SolidColorPaint(SKColors.White),
                     GeometryStroke = new SolidColorPaint(brand) { StrokeThickness = 3 },
-                    YToolTipLabelFormatter = (point) => "₱" + point.Coordinate.PrimaryValue.ToString("N2")
+                    YToolTipLabelFormatter = (point) =>
+                    {
+                        var bucket = buckets[(int)point.Index];
+                        return $"{bucket.Label}\n₱{point.Coordinate.PrimaryValue:N2}";
+                    }
                 }
             };
 
@@ -266,11 +242,12 @@ namespace TodangMotor.WPF.ViewModels
             {
                 new Axis
                 {
-                    Labels = buckets.Select(b => b.Label).ToArray(),
+                    Labels = xLabels,
                     LabelsPaint = new SolidColorPaint(muted),
-                    TextSize = 12,
+                    TextSize = 11,
                     SeparatorsPaint = null,
-                    LabelsRotation = 0,
+                    LabelsRotation = -45,
+                    MinStep = 1,
                     Padding = new LiveChartsCore.Drawing.Padding(0, 10, 0, 0)
                 }
             };
@@ -287,9 +264,10 @@ namespace TodangMotor.WPF.ViewModels
                 }
             };
 
-            // 2. Top Products: ranked horizontal bars, highest on top
             var top = snap.TopProducts.OrderByDescending(p => p.Revenue).ToList();
             double maxRevenue = top.Count > 0 ? (double)top.Max(p => p.Revenue) : 0;
+
+            HasTopProducts = top.Count > 0;
 
             TopProductsSeries = new ISeries[]
             {
@@ -304,7 +282,12 @@ namespace TodangMotor.WPF.ViewModels
                     DataLabelsPaint = new SolidColorPaint(ink),
                     DataLabelsSize = 12,
                     DataLabelsPosition = LiveChartsCore.Measure.DataLabelsPosition.End,
-                    DataLabelsFormatter = (point) => "₱" + point.Coordinate.PrimaryValue.ToString("N0")
+                    DataLabelsFormatter = (point) => "₱" + point.Coordinate.PrimaryValue.ToString("N0"),
+                    YToolTipLabelFormatter = (point) =>
+                    {
+                        var product = top[(int)point.Index];
+                        return $"{product.ProductName}\n₱{product.Revenue:N2}";
+                    }
                 }
             };
 
@@ -316,12 +299,10 @@ namespace TodangMotor.WPF.ViewModels
                     LabelsPaint = new SolidColorPaint(muted),
                     SeparatorsPaint = null,
                     TextSize = 12,
-                    IsInverted = true // first item (best seller) at the top
+                    IsInverted = true
                 }
             };
 
-            // X axis hidden: the value labels on the bars already show revenue.
-            // MaxLimit leaves ~1/3 of the width empty so the label on the longest bar isn't clipped.
             TopProductsXAxes = new Axis[]
             {
                 new Axis
@@ -329,7 +310,7 @@ namespace TodangMotor.WPF.ViewModels
                     IsVisible = false,
                     SeparatorsPaint = null,
                     MinLimit = 0,
-                    MaxLimit = maxRevenue > 0 ? maxRevenue * 1.5 : null
+                    MaxLimit = maxRevenue > 0 ? maxRevenue * 1.5 : 100
                 }
             };
         }
@@ -358,7 +339,6 @@ namespace TodangMotor.WPF.ViewModels
                 });
             }
 
-            // Toggle the Empty State
             HasStockAlerts = StockAlerts.Count > 0;
         }
     }
