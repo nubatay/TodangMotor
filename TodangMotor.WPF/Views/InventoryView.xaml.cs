@@ -1,8 +1,8 @@
-﻿using System.Windows.Controls;
+﻿using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using TodangMotor.Services;
 using TodangMotor.WPF.ViewModels;
-using System.Windows;
 
 namespace TodangMotor.WPF.Views
 {
@@ -14,9 +14,9 @@ namespace TodangMotor.WPF.Views
 
             var productService = App.ServiceProvider.GetRequiredService<ProductService>();
             var categoryService = App.ServiceProvider.GetRequiredService<CategoryService>();
+            var stockMovementService = App.ServiceProvider.GetRequiredService<StockMovementService>();
 
-            // Removed StockMovementService
-            var vm = new InventoryViewModel(productService, categoryService);
+            var vm = new InventoryViewModel(productService, categoryService, stockMovementService);
             DataContext = vm;
 
             vm.RequestOpenAdjustStockDialog += (product) =>
@@ -27,6 +27,7 @@ namespace TodangMotor.WPF.Views
                 if (dialog.ShowDialog() == true)
                 {
                     vm.LoadDataCommand.Execute(null);
+                    vm.LoadMovementsCommand.Execute(null);
                 }
             };
         }
